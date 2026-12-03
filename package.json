@@ -38,7 +38,7 @@
     "@types/vscode": "1.125.0",
     "@vitest/coverage-v8": "5.1.2",
     "esbuild": "0.28.2",
-    "eslint": "^10.15.0",
+    "eslint": "^10.16.0",
     "eslint-plugin-obsidianmd": "^0.6.0",
     "husky": "^9.1.7",
     "nano-staged": "^1.0.2",
