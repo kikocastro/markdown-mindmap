@@ -5,7 +5,7 @@
   "description": "Mind maps, gantt charts, kanban boards, and causal-loop diagrams from note frontmatter links. Obsidian plugin + VS Code extension over one shared core.",
   "main": "dist/extension.js",
   "engines": {
-    "vscode": "^1.125.0"
+    "vscode": "^1.146.0"
   },
   "categories": [
     "Visualization"
@@ -35,10 +35,10 @@
   "license": "MIT",
   "devDependencies": {
     "@types/node": "26.6.11",
-    "@types/vscode": "1.125.0",
+    "@types/vscode": "1.146.0",
     "@vitest/coverage-v8": "5.1.2",
     "esbuild": "0.28.2",
-    "eslint": "^10.15.0",
+    "eslint": "^10.16.0",
     "eslint-plugin-obsidianmd": "^0.6.0",
     "husky": "^9.1.7",
     "nano-staged": "^1.0.2",
