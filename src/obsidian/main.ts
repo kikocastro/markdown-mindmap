@@ -93,8 +93,8 @@ export default class NotesMindmapPlugin extends Plugin {
 
 // The active view + filter selection, so a save keeps its filters applied (the persist
 // re-render would otherwise reset them) and returning to a note reopens its last view.
-// ponytail: in-memory, keyed by sourcePath; resets on Obsidian restart, collides if a note
-// has two mindmap blocks. Persist to plugin data if either bites.
+// Keep only recent blocks. Persisted views remain in the note after eviction.
+const MAX_RECENT_BLOCKS = 100;
 const activeState = new Map<
   string,
   {
@@ -115,6 +115,17 @@ function renderMindmap(
   const events = child.addChild(new Component());
   const cfg = parseYaml(source) as MapCfg;
   validateConfig(cfg);
+  // A note may have multiple maps. Include the layout configuration so an
+  // edited block never inherits a view mode it no longer supports.
+  const stateKey = JSON.stringify([
+    ctx.sourcePath,
+    ctx.getSectionInfo(host)?.lineStart,
+    cfg.title,
+    cfg.view,
+    cfg.levels.map((level) => level.id),
+    !!cfg.gantt,
+    !!cfg.kanban,
+  ]);
 
   // adapt the vault to the pure layer: plain NoteLike data + a TFile lookup for the modal
   const fileByPath: Record<string, TFile> = dictionary();
@@ -530,7 +541,10 @@ function renderMindmap(
   }
 
   function rememberActive() {
-    activeState.set(ctx.sourcePath, {
+    activeState.delete(stateKey);
+    if (activeState.size >= MAX_RECENT_BLOCKS)
+      activeState.delete(activeState.keys().next().value!);
+    activeState.set(stateKey, {
       view: selectedView,
       filters: currentFilterSnapshot(),
       collapsed: [...collapsed],
@@ -932,7 +946,7 @@ function renderMindmap(
 
   // in-memory state wins (survives a persist re-render); after an Obsidian reload
   // it's gone, so fall back to the view persisted in the block (cfg.activeView).
-  const remembered = activeState.get(ctx.sourcePath);
+  const remembered = activeState.get(stateKey);
   const startView = initialView(cfg);
   if (remembered) {
     selectedView = remembered.view;
