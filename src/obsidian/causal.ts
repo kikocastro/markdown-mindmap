@@ -1,8 +1,10 @@
+import { dictionary } from "../graph";
+import { standaloneHtml } from "./export";
 import {
   App,
   MarkdownPostProcessorContext,
   Notice,
-  Plugin,
+  MarkdownRenderChild,
   TFile,
   parseYaml,
 } from "obsidian";
@@ -39,7 +41,7 @@ const LOOP_KIND_COLORS: Record<"reinforcing" | "balancing", string> = {
 
 export function renderCausalMap(
   app: App,
-  plugin: Plugin,
+  child: MarkdownRenderChild,
   source: string,
   host: HTMLElement,
   ctx: MarkdownPostProcessorContext
@@ -48,7 +50,7 @@ export function renderCausalMap(
   validateCausalConfig(cfg);
 
   // adapt the vault to the pure layer (same shape main.ts feeds graph.ts)
-  const fileByPath: Record<string, TFile> = {};
+  const fileByPath: Record<string, TFile> = dictionary();
   const notes: NoteLike[] = app.vault.getMarkdownFiles().map((f) => {
     fileByPath[f.path] = f;
     return {
@@ -111,7 +113,7 @@ export function renderCausalMap(
   };
 
   // loop rail: one chip per detected loop, kind-coloured dot, click to spotlight
-  const loopChips: Record<string, HTMLButtonElement> = {};
+  const loopChips: Record<string, HTMLButtonElement> = dictionary();
   if (loops.length) {
     const grp = toolbar.createDiv({ cls: "mm-fltgroup cm-loopgroup" });
     grp.createSpan({ cls: "mm-fltlabel", text: "Loops" });
@@ -196,7 +198,7 @@ export function renderCausalMap(
     fit();
   };
 
-  plugin.registerDomEvent(activeDocument, "fullscreenchange", () => {
+  child.registerDomEvent(activeDocument, "fullscreenchange", () => {
     fsBtn.toggleClass("on", activeDocument.fullscreenElement === wrapEl);
     window.requestAnimationFrame(fit);
   });
@@ -210,7 +212,7 @@ export function renderCausalMap(
 
   const edgeEls: { el: SVGElement; from: string; to: string; key: string }[] =
     [];
-  const nodeEls: Record<string, SVGElement> = {};
+  const nodeEls: Record<string, SVGElement> = dictionary();
 
   if (!Object.keys(nodes).length)
     stage.createDiv({
@@ -457,47 +459,7 @@ export function renderCausalMap(
 
   // standalone .html export next to the note; same computed-style freeze as the mindmap
   function exportHtml() {
-    const PAD = 24;
-    const PROPS = [
-      "fill",
-      "stroke",
-      "stroke-width",
-      "stroke-dasharray",
-      "opacity",
-      "font-family",
-      "font-size",
-      "font-weight",
-      "text-anchor",
-      "letter-spacing",
-      "filter",
-    ];
-    const box = (rootG as SVGGraphicsElement).getBBox();
-    const clone = svg.cloneNode(true) as SVGSVGElement;
-    const live = svg.querySelectorAll<SVGElement>("*");
-    const copies = clone.querySelectorAll<SVGElement>("*");
-    live.forEach((el, i) => {
-      const cs = getComputedStyle(el);
-      copies[i].setAttribute(
-        "style",
-        PROPS.map((p) => `${p}:${cs.getPropertyValue(p)}`).join(";")
-      );
-    });
-    clone.querySelector("g")?.removeAttribute("transform");
-    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-    clone.setAttribute(
-      "viewBox",
-      `${box.x - PAD} ${box.y - PAD} ${box.width + PAD * 2} ${box.height + PAD * 2}`
-    );
-    clone.setAttribute("width", String(Math.ceil(box.width + PAD * 2)));
-    clone.setAttribute("height", String(Math.ceil(box.height + PAD * 2)));
-    const bg = getComputedStyle(wrapEl).backgroundColor || "#fff";
-    const esc = (s: string) =>
-      s.replace(/[<>&]/g, (c) =>
-        c === "<" ? "&lt;" : c === ">" ? "&gt;" : "&amp;"
-      );
-    const html =
-      `<!doctype html><meta charset="utf-8"><title>${esc(cfg.title || "Causal map")}</title>` +
-      `<body style="margin:0;background:${bg}">${clone.outerHTML}</body>`;
+    const html = standaloneHtml(svg, rootG, wrapEl, cfg.title || "Causal map");
     const path = causalExportPath(ctx.sourcePath);
     void app.vault.adapter.write(path, html).then(
       () => new Notice("Exported to " + path),
@@ -513,14 +475,14 @@ export function renderCausalMap(
     drag = { x: e.clientX - view.x, y: e.clientY - view.y };
     stage.classList.add("mm-drag");
   });
-  plugin.registerDomEvent(activeWindow, "mousemove", (e: MouseEvent) => {
+  child.registerDomEvent(activeWindow, "mousemove", (e: MouseEvent) => {
     if (drag) {
       view.x = e.clientX - drag.x;
       view.y = e.clientY - drag.y;
       apply();
     }
   });
-  plugin.registerDomEvent(activeWindow, "mouseup", () => {
+  child.registerDomEvent(activeWindow, "mouseup", () => {
     drag = null;
     stage.classList.remove("mm-drag");
   });

@@ -1,10 +1,7 @@
 import obsidianmd from "eslint-plugin-obsidianmd";
 import tseslint from "typescript-eslint";
 
-// Mirrors the Obsidian community-plugin review scan: obsidianmd recommended +
-// typescript-eslint type-checked. Scoped to the Obsidian plugin (src/graph.ts +
-// src/obsidian). The VS Code adapter ships separately and isn't part of the
-// Obsidian release.
+// Type-check both adapters and the shared core. Webview exceptions are scoped below.
 export default tseslint.config(
   {
     ignores: [

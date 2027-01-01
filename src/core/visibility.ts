@@ -1,3 +1,4 @@
+import { dictionary } from "./helpers";
 // Visibility: filters, collapse, focus, siblings, and filter options.
 
 import { MapCfg, MNode } from "./config";
@@ -74,6 +75,7 @@ function hierarchyVisible(
     if (passesFilters(n, filters, cfg)) kept.add(n.id);
     if (positivelyMatches(n)) anchors.push(n.id);
   });
+  const expanded = new Set<string>();
   anchors.forEach((id) => {
     // upward: ancestors as context (cycle-guarded)
     const seen = new Set<string>();
@@ -87,7 +89,8 @@ function hierarchyVisible(
     const stack = [...primKids(nodes, id)];
     while (stack.length) {
       const x = stack.pop()!;
-      if (kept.has(x)) continue;
+      if (expanded.has(x)) continue;
+      expanded.add(x);
       kept.add(x);
       stack.push(...primKids(nodes, x));
     }
@@ -162,7 +165,7 @@ export function filterOptions(
   cfg: MapCfg
 ): Record<string, string[]> {
   const all = Object.values(nodes);
-  const options: Record<string, string[]> = {};
+  const options: Record<string, string[]> = dictionary();
   (cfg.filter || []).forEach((prop) => {
     const seen = new Set<string>();
     all.forEach((n) => fieldArr(n.fm, prop).forEach((v) => seen.add(v)));

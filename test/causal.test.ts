@@ -712,3 +712,19 @@ describe("integration — reference card format end to end", () => {
     expect(contentBottom).toBeGreaterThan(0);
   });
 });
+
+it("accepts logical ids that match object keys", () => {
+  const nodes = collectCausalNodes(baseCfg, [
+    mk("sys/nodes/Constructor.md", { id: "constructor" }),
+  ]);
+  expect(nodes.constructor).toMatchObject({ path: "sys/nodes/Constructor.md" });
+});
+it("rejects unsafe force layout settings", () => {
+  for (const layout of [
+    { iterations: Infinity },
+    { iterations: 1000000 },
+    { spacing: 0 },
+    { nodeWidth: -1 },
+  ])
+    expect(() => resolveCausalLayout(layout)).toThrow(/layout/);
+});

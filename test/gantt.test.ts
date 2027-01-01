@@ -927,3 +927,20 @@ describe("buildRenderModel — gantt view", () => {
     expect(back.nodes.length).toBeGreaterThan(0);
   });
 });
+
+it("ignores invalid and extreme date values and bounds the axis", () => {
+  expect(parseDay(new Date(NaN))).toBeNull();
+  expect(parseDay("+275760-09-13")).toBeNull();
+  expect(() =>
+    gantt(taskCfg, [
+      mk("tasks/Import.md", { start: "1000-01-01", due: "9900-01-01" }),
+    ])
+  ).toThrow(/range/);
+});
+it("starts a weekly axis on the preceding Monday before 1970", () => {
+  expect(
+    gantt({ ...taskCfg, gantt: { ...taskCfg.gantt!, scale: "week" } }, [
+      mk("tasks/Archive.md", { start: "1969-12-24" }),
+    ]).ticks[0].label
+  ).toBe("22 Dec");
+});

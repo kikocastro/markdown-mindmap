@@ -309,3 +309,14 @@ describe("matchesWhere", () => {
     expect(matchesWhere({ a: 1 }, undefined)).toBe(true);
   });
 });
+
+it("shows a long first word in a single-line subtitle", () => {
+  expect(wrap("Internationalization review", 80, 14, 1)).toEqual([
+    "Internationalization",
+  ]);
+});
+it("counts categories named after object properties", () => {
+  expect(countByCat({ tags: ["constructor", "constructor"] }, "tags")).toEqual([
+    ["constructor", 2],
+  ]);
+});

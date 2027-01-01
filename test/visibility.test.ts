@@ -391,3 +391,19 @@ describe("passesFilters — unit", () => {
     ).toBe(true);
   });
 });
+
+it("keeps grandchildren through an untagged project under a matching goal", () => {
+  const nodes = buildChain([
+    mk("g/Launch.md", { status: "active" }),
+    mk("p/Search.md", { goal: "Launch" }),
+    mk("t/Index.md", { project: "Search", status: "done" }),
+  ]);
+  expect(
+    computeVisible(
+      nodes,
+      new Set(),
+      { status: new Set(["active"]) },
+      { ...chainCfg, filterKeepsHierarchy: true }
+    )
+  ).toContain("t/Index.md");
+});

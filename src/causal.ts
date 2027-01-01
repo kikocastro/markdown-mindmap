@@ -1,3 +1,4 @@
+import { dictionary } from "./graph";
 // ============================================================================
 // Causal maps (systems-thinking causal-loop diagrams) — pure logic, host-free
 // like graph.ts. Nodes are notes carrying outgoing signed edges in frontmatter
@@ -43,11 +44,19 @@ export interface ResolvedCausalLayout {
 }
 export const resolveCausalLayout = (
   l?: CausalLayoutCfg
-): ResolvedCausalLayout => ({
-  nodeW: l?.nodeWidth ?? 180,
-  spacing: l?.spacing ?? 270,
-  iterations: l?.iterations ?? 300,
-});
+): ResolvedCausalLayout => {
+  const { nodeWidth: nodeW = 180, spacing = 270, iterations = 300 } = l ?? {};
+  if (
+    ![nodeW, spacing].every((v) => Number.isFinite(v) && v > 0 && v <= 10000) ||
+    !Number.isInteger(iterations) ||
+    iterations < 0 ||
+    iterations > 2000
+  )
+    throw new Error(
+      "Invalid causal layout. Use positive sizes up to 10000 and 0 to 2000 iterations."
+    );
+  return { nodeW, spacing, iterations };
+};
 
 export interface CausalCfg {
   title?: string;
@@ -116,7 +125,7 @@ export function collectCausalNodes(
   const labelField = cfg.labelField || "label";
   const typeField = cfg.typeField || "type";
   const colors = { ...CAUSAL_TYPE_COLORS, ...cfg.typeColors };
-  const nodes: Record<string, CausalNode> = {};
+  const nodes: Record<string, CausalNode> = dictionary();
   notes.forEach((nt) => {
     if (!cfg.folders.some((f) => inFolder(nt.path, f))) return;
     if (!matchesWhere(nt.frontmatter, cfg.where)) return;
@@ -149,8 +158,8 @@ export function buildCausalEdges(
   resolve?: Resolver
 ): CausalEdge[] {
   const edgesField = cfg.edgesField || "affects";
-  const byBasename: Record<string, string> = {};
-  const byPath: Record<string, string> = {};
+  const byBasename: Record<string, string> = dictionary();
+  const byPath: Record<string, string> = dictionary();
   Object.values(nodes).forEach((n) => {
     byBasename[n.basename] = n.id;
     byPath[n.path] = n.id;
@@ -297,7 +306,7 @@ export function collectLoopCards(
   notes: NoteLike[]
 ): Record<string, LoopCard> {
   const folders = cfg.loopFolders || [];
-  const cards: Record<string, LoopCard> = {};
+  const cards: Record<string, LoopCard> = dictionary();
   notes.forEach((nt) => {
     if (!folders.some((f) => inFolder(nt.path, f))) return;
     const id = scalarStr(nt.frontmatter["id"]) || nt.basename;

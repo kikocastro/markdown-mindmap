@@ -271,10 +271,10 @@ export function renderModel(
         class: "mm-colhead",
         x: h.x,
         y: 36,
-        style: h.color ? `fill: ${h.color}` : undefined,
       },
       rootG
     );
+    if (h.color) t.style.fill = h.color;
     t.textContent = h.count != null ? `${h.label} (${h.count})` : h.label;
   });
 

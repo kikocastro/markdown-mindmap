@@ -1,3 +1,4 @@
+import { dictionary } from "./helpers";
 // RenderModel: the core-owned, host-free view model. Everything drawable,
 // pre-positioned, JSON-serializable. The VS Code extension ships it to the
 // webview verbatim; the Obsidian adapter draws it in place. No DOM here — the
@@ -107,7 +108,7 @@ export function modelFromGraph(
   ui: UiState = {}
 ): RenderModel {
   const collapsed = new Set(ui.collapsed ?? []);
-  const filters: Record<string, Set<string>> = {};
+  const filters: Record<string, Set<string>> = dictionary();
   Object.entries(ui.filters ?? {}).forEach(
     ([prop, values]) => (filters[prop] = new Set(values))
   );

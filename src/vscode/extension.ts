@@ -57,7 +57,7 @@ async function openMap(context: vscode.ExtensionContext) {
     "**/node_modules/**"
   );
   const notes: NoteLike[] = [];
-  const fsPathByRel: Record<string, string> = {};
+  const notesByPath = new Map<string, vscode.Uri>();
   for (const uri of uris) {
     const rel = vscode.workspace.asRelativePath(uri, false);
     const text = new TextDecoder("utf8").decode(
@@ -68,7 +68,7 @@ async function openMap(context: vscode.ExtensionContext) {
       basename: rel.replace(/^.*\//, "").replace(/\.md$/, ""),
       frontmatter: parseFrontmatter(text),
     });
-    fsPathByRel[rel] = uri.fsPath;
+    notesByPath.set(rel, uri);
   }
 
   // no vault link API here: resolve links by basename, then by `title` frontmatter
@@ -99,18 +99,14 @@ async function openMap(context: vscode.ExtensionContext) {
   const scriptUri = panel.webview.asWebviewUri(
     vscode.Uri.joinPath(context.extensionUri, "dist", "webview.js")
   );
-  panel.webview.html = htmlShell(panel.webview, scriptUri, payload);
-  panel.webview.onDidReceiveMessage((msg: { type?: string; path?: string }) => {
-    if (
-      msg.type === "open" &&
-      typeof msg.path === "string" &&
-      Object.prototype.hasOwnProperty.call(fsPathByRel, msg.path)
-    ) {
-      vscode.window.showTextDocument(vscode.Uri.file(fsPathByRel[msg.path]), {
-        preview: false,
-      });
+  panel.webview.html = htmlShell(scriptUri, payload);
+  panel.webview.onDidReceiveMessage(
+    async (msg: { type?: string; path?: string } | null) => {
+      if (msg?.type !== "open" || typeof msg.path !== "string") return;
+      const uri = notesByPath.get(msg.path);
+      if (uri) await vscode.window.showTextDocument(uri, { preview: false });
     }
-  });
+  );
 }
 
 // the first ```mindmap fenced block's body, or null
@@ -131,13 +127,9 @@ function parseFrontmatter(text: string): Record<string, unknown> {
   }
 }
 
-function htmlShell(
-  webview: vscode.Webview,
-  scriptUri: vscode.Uri,
-  payload: RenderModel
-): string {
+function htmlShell(scriptUri: vscode.Uri, payload: RenderModel): string {
   const nonce = crypto.randomUUID().replace(/-/g, "");
-  const csp = `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}' ${webview.cspSource};`;
+  const csp = `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';`;
   // JSON is valid JS, so assign it directly; escape < so a string value can't close the <script> tag
   const data = JSON.stringify(payload).replace(/</g, "\\u003c");
   return `<!doctype html>
