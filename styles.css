@@ -284,6 +284,8 @@
   position: absolute;
   inset: 0;
   cursor: grab;
+  touch-action: none;
+  user-select: none;
 }
 .mm-stage.mm-drag {
   cursor: grabbing;

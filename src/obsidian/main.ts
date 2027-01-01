@@ -895,8 +895,6 @@ function renderMindmap(
       toolbar.classList.contains("mm-bar-collapsed")
         ? 0
         : toolbar.offsetWidth + 16,
-    listenWindow: (type, handler) =>
-      events.registerDomEvent(activeWindow, type, handler),
   });
   function fit() {
     panZoom.fit();

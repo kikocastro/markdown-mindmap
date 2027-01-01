@@ -140,7 +140,7 @@ function htmlShell(scriptUri: vscode.Uri, payload: RenderModel): string {
 <style>
   html, body { height: 100%; margin: 0; }
   body { background: var(--vscode-editor-background); color: var(--vscode-editor-foreground); overflow: hidden; }
-  #stage { position: absolute; inset: 0; cursor: grab; }
+  #stage { position: absolute; inset: 0; cursor: grab; touch-action: none; user-select: none; }
   #stage.drag { cursor: grabbing; }
   svg { width: 100%; height: 100%; display: block; }
   .mm-colhead { fill: var(--vscode-descriptionForeground); font: 700 14px var(--vscode-font-family); }
