@@ -1,6 +1,6 @@
 // Shared pan / zoom / fit for the map stage. One copy for both adapters; the
 // host passes viewport + inset callbacks (Obsidian's sidebar overlays the left
-// of the stage) and, if it needs managed cleanup, its own window-event binder.
+// of the stage). Pointer capture keeps dragging local to the rendered diagram.
 
 export interface PanZoomOptions {
   stage: HTMLElement; // drag/wheel surface; gets dragClass while dragging
@@ -9,11 +9,6 @@ export interface PanZoomOptions {
   getContent(): { right: number; bottom: number }; // fit target (re-read every fit)
   getInsetLeft?(): number; // px kept clear on the left (Obsidian toolbar rail)
   dragClass?: string;
-  // Obsidian passes a render-scoped binder so listeners die with the block
-  listenWindow?: (
-    type: "mousemove" | "mouseup",
-    handler: (e: MouseEvent) => void
-  ) => void;
 }
 
 export interface PanZoom {
@@ -24,10 +19,6 @@ export interface PanZoom {
 
 export function attachPanZoom(o: PanZoomOptions): PanZoom {
   const dragClass = o.dragClass ?? "mm-drag";
-  const listenWindow =
-    o.listenWindow ??
-    ((type: "mousemove" | "mouseup", handler: (e: MouseEvent) => void) =>
-      window.addEventListener(type, handler));
   const view = { x: 20, y: 8, k: 1 };
   const apply = () =>
     o.rootG.setAttribute(
@@ -44,22 +35,58 @@ export function attachPanZoom(o: PanZoomOptions): PanZoom {
     apply();
   }
 
-  let drag: { x: number; y: number } | null = null;
-  o.stage.addEventListener("mousedown", (e) => {
-    drag = { x: e.clientX - view.x, y: e.clientY - view.y };
+  let drag: {
+    id: number;
+    x: number;
+    y: number;
+    startX: number;
+    startY: number;
+  } | null = null;
+  let moved = false;
+  o.stage.addEventListener("pointerdown", (e) => {
+    if (drag || e.button !== 0) return;
+    // Capture on the original SVG element so a stationary click still reaches
+    // the card or collapse button. Captured events bubble back to the stage.
+    (e.target as Element).setPointerCapture(e.pointerId);
+    moved = false;
+    drag = {
+      id: e.pointerId,
+      x: view.x,
+      y: view.y,
+      startX: e.clientX,
+      startY: e.clientY,
+    };
+  });
+  o.stage.addEventListener("pointermove", (e) => {
+    if (!drag || drag.id !== e.pointerId) return;
+    const dx = e.clientX - drag.startX,
+      dy = e.clientY - drag.startY;
+    if (!moved && Math.hypot(dx, dy) < 4) return;
+    moved = true;
     o.stage.classList.add(dragClass);
+    view.x = drag.x + dx;
+    view.y = drag.y + dy;
+    apply();
   });
-  listenWindow("mousemove", (e) => {
-    if (drag) {
-      view.x = e.clientX - drag.x;
-      view.y = e.clientY - drag.y;
-      apply();
-    }
-  });
-  listenWindow("mouseup", () => {
+  const endDrag = (e: PointerEvent) => {
+    if (drag?.id !== e.pointerId) return;
     drag = null;
     o.stage.classList.remove(dragClass);
-  });
+  };
+  o.stage.addEventListener("pointerup", endDrag);
+  o.stage.addEventListener("pointercancel", endDrag);
+  o.stage.addEventListener("lostpointercapture", endDrag);
+  o.stage.addEventListener(
+    "click",
+    (e) => {
+      if (moved && e.detail > 0) {
+        moved = false;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    },
+    true
+  );
   o.stage.addEventListener(
     "wheel",
     (e) => {

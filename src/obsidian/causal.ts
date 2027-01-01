@@ -1,3 +1,4 @@
+import { attachPanZoom } from "../render/panzoom";
 import { dictionary } from "../graph";
 import { standaloneHtml } from "./export";
 import {
@@ -79,7 +80,6 @@ export function renderCausalMap(
   let searchTerm = "";
   let selected: string | null = null; // sticky node highlight (set by click)
   let selectedLoop: string | null = null; // loop picked in the rail
-  const view = { x: 20, y: 8, k: 1 };
 
   // ---- DOM scaffold (mm-* classes shared with the mindmap) ----
   host.empty();
@@ -434,27 +434,22 @@ export function renderCausalMap(
     ).open();
   }
 
-  // ---- pan / zoom / fit (same maths as the mindmap renderer) ----
-  const apply = () =>
-    rootG.setAttribute(
-      "transform",
-      `translate(${view.x},${view.y}) scale(${view.k})`
-    );
+  const panZoom = attachPanZoom({
+    stage,
+    rootG,
+    getViewport: () => ({
+      w: svg.clientWidth || wrapEl.clientWidth,
+      h: svg.clientHeight || 600,
+    }),
+    getContent: () => ({ right: contentRight, bottom: contentBottom }),
+    // the sidebar overlays the left of the stage; keep content clear of it
+    getInsetLeft: () =>
+      toolbar.classList.contains("mm-bar-collapsed")
+        ? 0
+        : toolbar.offsetWidth + 16,
+  });
   function fit() {
-    const w = svg.clientWidth || wrapEl.clientWidth;
-    const h = svg.clientHeight || 600;
-    const barW = toolbar.classList.contains("mm-bar-collapsed")
-      ? 0
-      : toolbar.offsetWidth + 16;
-    view.k =
-      Math.min(
-        (w - barW) / (contentRight + 40),
-        h / (contentBottom + 40),
-        1.4
-      ) || 1;
-    view.x = barW + 20;
-    view.y = 8;
-    apply();
+    panZoom.fit();
   }
 
   // standalone .html export next to the note; same computed-style freeze as the mindmap
@@ -470,40 +465,6 @@ export function renderCausalMap(
     );
   }
 
-  let drag: { x: number; y: number } | null = null;
-  stage.addEventListener("mousedown", (e) => {
-    drag = { x: e.clientX - view.x, y: e.clientY - view.y };
-    stage.classList.add("mm-drag");
-  });
-  child.registerDomEvent(activeWindow, "mousemove", (e: MouseEvent) => {
-    if (drag) {
-      view.x = e.clientX - drag.x;
-      view.y = e.clientY - drag.y;
-      apply();
-    }
-  });
-  child.registerDomEvent(activeWindow, "mouseup", () => {
-    drag = null;
-    stage.classList.remove("mm-drag");
-  });
-  stage.addEventListener(
-    "wheel",
-    (e) => {
-      e.preventDefault();
-      const step = Math.min(0.06, Math.abs(e.deltaY) * 0.0009);
-      const f = e.deltaY < 0 ? 1 + step : 1 / (1 + step);
-      const nk = Math.max(0.2, Math.min(3, view.k * f));
-      const r = nk / view.k;
-      const rect = stage.getBoundingClientRect();
-      const px = e.clientX - rect.left;
-      const py = e.clientY - rect.top;
-      view.x = px - (px - view.x) * r;
-      view.y = py - (py - view.y) * r;
-      view.k = nk;
-      apply();
-    },
-    { passive: false }
-  );
   // background click clears the sticky node highlight (the loop selection stays)
   stage.addEventListener("click", () => {
     selected = null;
