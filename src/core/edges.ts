@@ -1,3 +1,4 @@
+import { dictionary } from "./helpers";
 // Edge building: walk cfg.edges, resolve `via` links, record parent/child links.
 
 import { MapCfg, MNode, Resolver } from "./config";
@@ -15,9 +16,9 @@ export function buildEdges(
   // index each level by basename, `title`, and `id` frontmatter for link
   // resolution (`id` makes pm-style parentId -> id hierarchies resolve)
   const levelIndex = byLevel.map((arr) => {
-    const byBase: Record<string, string> = {},
-      byTitle: Record<string, string> = {},
-      byId: Record<string, string> = {};
+    const byBase: Record<string, string> = dictionary(),
+      byTitle: Record<string, string> = dictionary(),
+      byId: Record<string, string> = dictionary();
     arr.forEach((n) => {
       byBase[n.basename] = n.id;
       const t = scalarStr(n.fm.title).trim();
@@ -27,7 +28,7 @@ export function buildEdges(
     });
     return { byBase, byTitle, byId };
   });
-  const levelByIdNum: Record<string, number> = {};
+  const levelByIdNum: Record<string, number> = dictionary();
   cfg.levels.forEach((l, i) => (levelByIdNum[l.id] = i));
 
   const edgeKind = new Map<string, string>();

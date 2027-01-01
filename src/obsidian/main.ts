@@ -1,5 +1,9 @@
+import { dictionary } from "../graph";
+import { standaloneHtml } from "./export";
 import {
   App,
+  Component,
+  MarkdownRenderChild,
   MarkdownPostProcessorContext,
   Notice,
   Plugin,
@@ -36,6 +40,7 @@ import {
   viewNameTaken,
   initialView,
   validateConfig,
+  replaceMapBlock,
   mindmapExportPath,
   mindmapExcalidrawPath,
   mapToExcalidraw,
@@ -55,7 +60,9 @@ export default class NotesMindmapPlugin extends Plugin {
   override async onload() {
     this.registerMarkdownCodeBlockProcessor("mindmap", (source, el, ctx) => {
       try {
-        renderMindmap(this.app, this, source, el, ctx);
+        const child = new MarkdownRenderChild(el);
+        ctx.addChild(child);
+        renderMindmap(this.app, child, source, el, ctx);
       } catch (e) {
         const msg = e instanceof Error ? e.message : JSON.stringify(e);
         el.createEl("pre", {
@@ -67,7 +74,9 @@ export default class NotesMindmapPlugin extends Plugin {
     });
     this.registerMarkdownCodeBlockProcessor("causalmap", (source, el, ctx) => {
       try {
-        renderCausalMap(this.app, this, source, el, ctx);
+        const child = new MarkdownRenderChild(el);
+        ctx.addChild(child);
+        renderCausalMap(this.app, child, source, el, ctx);
       } catch (e) {
         const msg = e instanceof Error ? e.message : JSON.stringify(e);
         el.createEl("pre", {
@@ -84,8 +93,8 @@ export default class NotesMindmapPlugin extends Plugin {
 
 // The active view + filter selection, so a save keeps its filters applied (the persist
 // re-render would otherwise reset them) and returning to a note reopens its last view.
-// ponytail: in-memory, keyed by sourcePath; resets on Obsidian restart, collides if a note
-// has two mindmap blocks. Persist to plugin data if either bites.
+// Keep only recent blocks. Persisted views remain in the note after eviction.
+const MAX_RECENT_BLOCKS = 100;
 const activeState = new Map<
   string,
   {
@@ -98,16 +107,28 @@ const activeState = new Map<
 
 function renderMindmap(
   app: App,
-  plugin: Plugin,
+  child: MarkdownRenderChild,
   source: string,
   host: HTMLElement,
   ctx: MarkdownPostProcessorContext
 ) {
+  const events = child.addChild(new Component());
   const cfg = parseYaml(source) as MapCfg;
   validateConfig(cfg);
+  // A note may have multiple maps. Include the layout configuration so an
+  // edited block never inherits a view mode it no longer supports.
+  const stateKey = JSON.stringify([
+    ctx.sourcePath,
+    ctx.getSectionInfo(host)?.lineStart,
+    cfg.title,
+    cfg.view,
+    cfg.levels.map((level) => level.id),
+    !!cfg.gantt,
+    !!cfg.kanban,
+  ]);
 
   // adapt the vault to the pure layer: plain NoteLike data + a TFile lookup for the modal
-  const fileByPath: Record<string, TFile> = {};
+  const fileByPath: Record<string, TFile> = dictionary();
   const notes: NoteLike[] = app.vault.getMarkdownFiles().map((f) => {
     fileByPath[f.path] = f;
     return {
@@ -125,7 +146,7 @@ function renderMindmap(
 
   // ---- per-instance view state ----
   const collapsed = new Set<string>();
-  const filters: Record<string, Set<string>> = {}; // prop -> selected values (empty = all)
+  const filters: Record<string, Set<string>> = dictionary(); // prop -> selected values (empty = all)
   (cfg.filter || []).forEach((p) => (filters[p] = new Set()));
   let savedViews: SavedViewCfg[] = [...(cfg.views || [])];
   let selectedView = "";
@@ -145,7 +166,10 @@ function renderMindmap(
   let pendingWrite: MapCfg | null = null;
 
   const optionsByProp = filterOptions(nodes, cfg);
-  const chipByPropValue: Record<string, Record<string, HTMLButtonElement>> = {};
+  const chipByPropValue: Record<
+    string,
+    Record<string, HTMLButtonElement>
+  > = dictionary();
 
   // ---- DOM scaffold ----
   host.empty();
@@ -315,7 +339,7 @@ function renderMindmap(
   (cfg.filter || []).forEach((prop) => {
     const values = optionsByProp[prop] || [];
     if (!values.length) return;
-    chipByPropValue[prop] = {};
+    chipByPropValue[prop] = dictionary();
     const grp = toolbar.createDiv({ cls: "mm-fltgroup" });
     grp.createSpan({
       cls: "mm-fltlabel",
@@ -478,7 +502,7 @@ function renderMindmap(
   // global utilities share one bottom row: Reset, Refresh, Help
   const footUtil = foot.createDiv({ cls: "mm-utilrow" });
 
-  plugin.registerDomEvent(activeDocument, "fullscreenchange", () => {
+  events.registerDomEvent(activeDocument, "fullscreenchange", () => {
     fsBtn.toggleClass("on", activeDocument.fullscreenElement === wrapEl);
     window.requestAnimationFrame(fit);
     // left fullscreen with a deferred persist queued -> flush it now
@@ -490,7 +514,7 @@ function renderMindmap(
   });
 
   function currentFilterSnapshot(): Record<string, string[]> {
-    const snapshot: Record<string, string[]> = {};
+    const snapshot: Record<string, string[]> = dictionary();
     (cfg.filter || []).forEach((prop) => {
       const values = (optionsByProp[prop] || []).filter((v) =>
         filters[prop]?.has(v)
@@ -517,7 +541,10 @@ function renderMindmap(
   }
 
   function rememberActive() {
-    activeState.set(ctx.sourcePath, {
+    activeState.delete(stateKey);
+    if (activeState.size >= MAX_RECENT_BLOCKS)
+      activeState.delete(activeState.keys().next().value!);
+    activeState.set(stateKey, {
       view: selectedView,
       filters: currentFilterSnapshot(),
       collapsed: [...collapsed],
@@ -570,17 +597,6 @@ function renderMindmap(
     if (deleteViewBtn) deleteViewBtn.disabled = !hasSelection;
   }
 
-  function mindmapBlockRange(lines: string[]) {
-    const section = ctx.getSectionInfo(host);
-    if (!section) return null;
-    let start = section.lineStart;
-    while (start > 0 && !/^```mindmap\b/.test(lines[start])) start--;
-    if (!/^```mindmap\b/.test(lines[start])) return null;
-    let end = start + 1;
-    while (end < lines.length && !/^```\s*$/.test(lines[end])) end++;
-    return end < lines.length ? { start, end } : null;
-  }
-
   async function writeBlock(nextCfg: MapCfg) {
     // Defer while fullscreen: the write would re-render the block and drop us out of
     // fullscreen. The UI already reflects the change in-place; only persistence waits.
@@ -591,15 +607,14 @@ function renderMindmap(
     const file = app.vault.getAbstractFileByPath(ctx.sourcePath);
     if (!(file instanceof TFile))
       throw new Error("Could not find the note that owns this mindmap block.");
-    const raw = await app.vault.read(file);
-    const eol = raw.includes("\r\n") ? "\r\n" : "\n";
-    const lines = raw.split(/\r?\n/);
-    const range = mindmapBlockRange(lines);
-    if (!range)
-      throw new Error("Could not locate the source ```mindmap code block.");
-    const nextBlock = ["```mindmap", stringifyYaml(nextCfg).trimEnd(), "```"];
-    lines.splice(range.start, range.end - range.start + 1, ...nextBlock);
-    await app.vault.modify(file, lines.join(eol));
+    const section = ctx.getSectionInfo(host);
+    if (!section)
+      throw new Error("Cannot locate this map. Reopen the note before saving.");
+    const next = stringifyYaml(nextCfg).trimEnd();
+    await app.vault.process(file, (raw) =>
+      replaceMapBlock(raw, section.lineStart, source, next)
+    );
+    source = next;
   }
 
   async function persistViews(nextViews: SavedViewCfg[]) {
@@ -661,14 +676,19 @@ function renderMindmap(
   // processor. Re-invoking renderMindmap re-scans the vault; activeState (written on every
   // draw) restores the view/filters/collapse across the teardown.
   // ponytail: explicit button, not a metadataCache listener — an auto-redraw would reset
-  // pan/zoom and drop out of fullscreen on every unrelated vault edit. Also leaks one set of
-  // plugin-scoped window listeners per press, same as the existing persist re-render does;
-  // add teardown if that ever shows up in a profile.
+  // pan/zoom and drop out of fullscreen on every unrelated vault edit.
   const refreshBtn = footUtil.createEl("button", {
     text: "Refresh",
     attr: { title: "Re-read note frontmatter and redraw" },
   });
-  refreshBtn.onclick = () => renderMindmap(app, plugin, source, host, ctx);
+  refreshBtn.onclick = () => {
+    if (pendingWrite) {
+      new Notice("Exit fullscreen to save your view before refreshing.");
+      return;
+    }
+    child.removeChild(events);
+    renderMindmap(app, child, source, host, ctx);
+  };
 
   const helpBtn = footUtil.createEl("button", {
     cls: "mm-help",
@@ -697,10 +717,10 @@ function renderMindmap(
   const rootG = svgEl("g", {}, svg);
 
   // ---- adjacency for hover-highlight (built from currently drawn edges) ----
-  let upAdj: Record<string, Set<string>> = {},
-    dnAdj: Record<string, Set<string>> = {};
+  let upAdj: Record<string, Set<string>> = dictionary(),
+    dnAdj: Record<string, Set<string>> = dictionary();
   let links: { el: SVGElement; a: string; b: string }[] = [];
-  let nodeEls: Record<string, SVGElement> = {};
+  let nodeEls: Record<string, SVGElement> = dictionary();
 
   function highlight(id: string) {
     const keep = new Set([id]);
@@ -876,7 +896,7 @@ function renderMindmap(
         ? 0
         : toolbar.offsetWidth + 16,
     listenWindow: (type, handler) =>
-      plugin.registerDomEvent(activeWindow, type, handler),
+      events.registerDomEvent(activeWindow, type, handler),
   });
   function fit() {
     panZoom.fit();
@@ -888,49 +908,7 @@ function renderMindmap(
   // Obsidian's CSS vars / theme), and frame it with a transform-free viewBox.
   // ponytail: copies whatever's painted now — an active search dim bakes in.
   function exportHtml() {
-    const PAD = 24;
-    const PROPS = [
-      "fill",
-      "stroke",
-      "stroke-width",
-      "stroke-dasharray",
-      "opacity",
-      "font-family",
-      "font-size",
-      "font-weight",
-      "text-anchor",
-      "letter-spacing",
-      "filter",
-    ];
-    const box = (rootG as SVGGraphicsElement).getBBox();
-    const clone = svg.cloneNode(true) as SVGSVGElement;
-    const live = svg.querySelectorAll<SVGElement>("*");
-    const copies = clone.querySelectorAll<SVGElement>("*");
-    live.forEach((el, i) => {
-      const cs = getComputedStyle(el);
-      copies[i].setAttribute(
-        "style",
-        PROPS.map((p) => `${p}:${cs.getPropertyValue(p)}`).join(";")
-      );
-    });
-    clone.querySelector("g")?.removeAttribute("transform"); // drop pan/zoom
-    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-    clone.setAttribute(
-      "viewBox",
-      `${box.x - PAD} ${box.y - PAD} ${box.width + PAD * 2} ${box.height + PAD * 2}`
-    );
-    clone.setAttribute("width", String(Math.ceil(box.width + PAD * 2)));
-    clone.setAttribute("height", String(Math.ceil(box.height + PAD * 2)));
-
-    const bg = getComputedStyle(wrapEl).backgroundColor || "#fff";
-    const esc = (s: string) =>
-      s.replace(/[<>&]/g, (c) =>
-        c === "<" ? "&lt;" : c === ">" ? "&gt;" : "&amp;"
-      );
-    const html =
-      `<!doctype html><meta charset="utf-8"><title>${esc(cfg.title || "Mindmap")}</title>` +
-      `<body style="margin:0;background:${bg}">${clone.outerHTML}</body>`;
-
+    const html = standaloneHtml(svg, rootG, wrapEl, cfg.title || "Mindmap");
     const path = mindmapExportPath(ctx.sourcePath);
     void app.vault.adapter.write(path, html).then(
       () => new Notice("Exported to " + path),
@@ -968,7 +946,7 @@ function renderMindmap(
 
   // in-memory state wins (survives a persist re-render); after an Obsidian reload
   // it's gone, so fall back to the view persisted in the block (cfg.activeView).
-  const remembered = activeState.get(ctx.sourcePath);
+  const remembered = activeState.get(stateKey);
   const startView = initialView(cfg);
   if (remembered) {
     selectedView = remembered.view;

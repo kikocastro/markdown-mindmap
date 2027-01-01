@@ -36,7 +36,7 @@ export const wrap = (
     out: string[] = [];
   let cur = "";
   for (const w of words) {
-    if ((cur + " " + w).trim().length > cpl) {
+    if (cur && (cur + " " + w).trim().length > cpl) {
       out.push(cur);
       cur = w;
     } else cur = (cur + " " + w).trim();
@@ -141,7 +141,7 @@ export const countByCat = (
   mode: "parens" | "value" = "parens"
 ): [string, number][] => {
   if (!key) return [];
-  const counts: Record<string, number> = {};
+  const counts: Record<string, number> = dictionary();
   asArray(getPath(fm, key)).forEach((raw) => {
     const s = scalarStr(raw).trim();
     if (!s) return;
@@ -180,3 +180,8 @@ export const catColor = (
 // children this node is the solid (primary) parent of — used by layout + collapse
 export const primKids = (nodes: Record<string, MNode>, id: string): string[] =>
   [...nodes[id].children].filter((c) => nodes[c].primaryParent === id);
+
+// Frontmatter keys, category names and note IDs can also be Object properties.
+export function dictionary<T>(): Record<string, T> {
+  return Object.create(null) as Record<string, T>;
+}

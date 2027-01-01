@@ -9,7 +9,7 @@ export interface PanZoomOptions {
   getContent(): { right: number; bottom: number }; // fit target (re-read every fit)
   getInsetLeft?(): number; // px kept clear on the left (Obsidian toolbar rail)
   dragClass?: string;
-  // Obsidian passes plugin.registerDomEvent so listeners die with the plugin
+  // Obsidian passes a render-scoped binder so listeners die with the block
   listenWindow?: (
     type: "mousemove" | "mouseup",
     handler: (e: MouseEvent) => void

@@ -137,7 +137,7 @@ filter: [status]
 - **view** — initial view: \`map\` (default), \`gantt\`, or \`kanban\`
 - **levels** — columns, left to right (**required**)
 - **edges** — parent → child links between levels
-- **gantt** — gantt view config: \`{ start, end, progress?, status?, scale?, density?, groupRows?, sortByStart?, showLabels? }\` (field names; scale: week/month/quarter/year)
+- **gantt** — gantt view config: \`{ start, end, progress?, status?, scale?, density?, groupRows?, sortByStart?, showLabels? }\` (field names; scale: week/month/quarter/year, maximum range 200 years)
 - **kanban** — kanban view config: \`{ groupBy, columns?, colors? }\`
 - **filter** — properties shown as chip filters
 - **filterLabels** — rename a filter group's heading
@@ -230,7 +230,7 @@ affects:
 - **edgesField** / **labelField** / **typeField** — rename the frontmatter fields
 - **typeColors** — override the per-type colours
 - **where** — keep only matching notes, e.g. \`{ status: active }\`
-- **layout** — \`{ nodeWidth, spacing, iterations }\`
+- **layout** — \`{ nodeWidth, spacing, iterations }\` (positive sizes up to 10,000, 0 to 2,000 iterations)
 - **title / height / properties** — as in mindmaps
 
 ### Interactions

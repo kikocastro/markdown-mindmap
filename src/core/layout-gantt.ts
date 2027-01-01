@@ -71,11 +71,16 @@ const MONTHS = [
 
 // an ISO date (or Date — some YAML parsers emit them) -> UTC day number, or null
 export const parseDay = (v: unknown): number | null => {
-  if (v instanceof Date) return Math.floor(v.getTime() / DAY_MS);
+  if (v instanceof Date) return parseMillis(v.getTime());
   const s = scalarStr(v).trim();
   if (!s) return null;
-  const ms = Date.parse(s);
-  return isNaN(ms) ? null : Math.floor(ms / DAY_MS);
+  return parseMillis(Date.parse(s));
+};
+
+// Keep calendar boundaries representable, including the final padding tick.
+const parseMillis = (ms: number) => {
+  const year = new Date(ms).getUTCFullYear();
+  return year >= 100 && year <= 9999 ? Math.floor(ms / DAY_MS) : null;
 };
 
 export interface GanttRow {
@@ -128,10 +133,14 @@ function tickDays(
   maxDay: number,
   scale: GanttScale
 ): TickDay[] {
+  if (maxDay - minDay > 366 * 200)
+    throw new Error(
+      "Gantt date range exceeds 200 years. Check start and end dates."
+    );
   const out: TickDay[] = [];
   if (scale === "week") {
     // floor to Monday (day 0, 1970-01-01, was a Thursday: Monday-based dow = day + 3)
-    let d = minDay - ((minDay + 3) % 7);
+    let d = minDay - ((((minDay + 3) % 7) + 7) % 7);
     let prevMonth = -1;
     for (; ; d += 7) {
       const dt = new Date(d * DAY_MS);

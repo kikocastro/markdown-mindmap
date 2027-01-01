@@ -1,6 +1,6 @@
 # Markdown Mindmap
 
-[![coverage](https://raw.githubusercontent.com/kikocastro/markdown-mindmap/gh-pages/badges/coverage.svg)](https://github.com/kikocastro/markdown-mindmap/actions/workflows/test.yml)
+[![Tests and 100% core coverage gate](https://github.com/kikocastro/markdown-mindmap/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/kikocastro/markdown-mindmap/actions/workflows/test.yml)
 
 **Draw your notes, live.** Markdown Mindmap reads the links you already keep in your notes' frontmatter and renders them — as a leveled mind map, a gantt chart, a kanban board, or a causal-loop diagram. There is no second copy of the data to maintain: every map is rebuilt from your notes each time you open it, so the picture can't drift from the source.
 
@@ -10,6 +10,8 @@ A map is one fenced code block, so you can drop as many as you like anywhere in 
 - ` ```causalmap ` — a **causal-loop diagram** for systems thinking, with feedback loops detected automatically.
 
 Point a block at some folders, name the frontmatter field that links each note to its parent, and it draws the graph.
+
+Gantt charts support date ranges up to 200 years. If a date is mistyped, correct it in the source note.
 
 ## Screenshots
 
@@ -343,19 +345,19 @@ All card field values are frontmatter property names. Dotted paths work everywhe
 
 ### `causalmap`
 
-| Key           | Type            | Meaning                                                                                                          |
-| ------------- | --------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `folders`     | list of strings | Folders holding the variable notes. **Required.**                                                                |
-| `loopFolders` | list of strings | Folders with loop cards (frontmatter `id` + `label`) supplying display labels for declared loops.                |
-| `where`       | map             | Keep only notes whose frontmatter matches, e.g. `{ status: active }`.                                            |
-| `edgesField`  | string          | Frontmatter field holding the outgoing edges (default `affects`).                                                |
-| `labelField`  | string          | Field holding the display label (default `label`, falling back to the file name).                                |
-| `typeField`   | string          | Field holding the node type (default `type`).                                                                    |
-| `typeColors`  | map             | `type → hex`, overriding the defaults: driver `#9b59b6`, vice `#e74c3c`, capability `#3498db`, virtue `#2ecc71`. |
-| `title`       | string          | Heading in the toolbar.                                                                                          |
-| `height`      | number          | Component height in px.                                                                                          |
-| `properties`  | boolean         | When `true`, the note dialog shows all frontmatter.                                                              |
-| `layout`      | map             | `nodeWidth` (default `180`), `spacing` (`270`), `iterations` (`300`) — tunes the force-directed drawing.         |
+| Key           | Type            | Meaning                                                                                                                           |
+| ------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `folders`     | list of strings | Folders holding the variable notes. **Required.**                                                                                 |
+| `loopFolders` | list of strings | Folders with loop cards (frontmatter `id` + `label`) supplying display labels for declared loops.                                 |
+| `where`       | map             | Keep only notes whose frontmatter matches, e.g. `{ status: active }`.                                                             |
+| `edgesField`  | string          | Frontmatter field holding the outgoing edges (default `affects`).                                                                 |
+| `labelField`  | string          | Field holding the display label (default `label`, falling back to the file name).                                                 |
+| `typeField`   | string          | Field holding the node type (default `type`).                                                                                     |
+| `typeColors`  | map             | `type → hex`, overriding the defaults: driver `#9b59b6`, vice `#e74c3c`, capability `#3498db`, virtue `#2ecc71`.                  |
+| `title`       | string          | Heading in the toolbar.                                                                                                           |
+| `height`      | number          | Component height in px.                                                                                                           |
+| `properties`  | boolean         | When `true`, the note dialog shows all frontmatter.                                                                               |
+| `layout`      | map             | `nodeWidth` (default `180`), `spacing` (`270`), `iterations` (`300`) — use positive sizes up to 10,000 and 0 to 2,000 iterations. |
 
 ## Using Project Manager task notes
 
@@ -398,6 +400,8 @@ npm run dev     # esbuild watch → main.js (Obsidian) + dist/ (VS Code)
 npm run build   # type-check + production build
 npm test        # vitest + coverage
 ```
+
+The build uses TypeScript 7 via the `tsc7` alias. Keep TypeScript 6 installed for typescript-eslint until its peer range supports 7. The minimatch override keeps eslint-plugin-n on a patched release.
 
 Obsidian loads only `main.js`, `manifest.json`, and `styles.css`. For live iteration, symlink this folder into your vault:
 
